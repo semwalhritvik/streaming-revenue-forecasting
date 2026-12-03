@@ -1,0 +1,26 @@
+-- Inner joins: only days with an actual are summed, so missing data days
+-- are not flagged as a miss.
+CREATE OR REPLACE VIEW STREAMING_DB.ANALYTICS.VW_WEEKLY_VARIANCE AS
+SELECT
+    DATE_TRUNC('week', p.FORECAST_DATE)                         AS WEEK_START,
+    p.REGION,
+    p.MODEL_NAME,
+    COUNT(a.TOTAL_STREAMS)                                      AS DAYS_REPORTED,
+    SUM(a.TOTAL_STREAMS)                                        AS ACTUAL_STREAMS,
+    SUM(p.PREDICTED_STREAMS)                                    AS PREDICTED_STREAMS,
+    SUM(p.YHAT_LOWER)                                           AS YHAT_LOWER,
+    SUM(p.YHAT_UPPER)                                           AS YHAT_UPPER,
+    SUM(a.TOTAL_STREAMS) - SUM(p.PREDICTED_STREAMS)             AS STREAM_VARIANCE,
+    (SUM(a.TOTAL_STREAMS) - SUM(p.PREDICTED_STREAMS))
+        / NULLIF(SUM(p.PREDICTED_STREAMS), 0)                   AS PCT_VARIANCE,
+    SUM(a.TOTAL_STREAMS) * MAX(r.RATE_PER_STREAM)               AS ACTUAL_REVENUE,
+    SUM(p.PREDICTED_STREAMS) * MAX(r.RATE_PER_STREAM)           AS PREDICTED_REVENUE,
+    SUM(a.TOTAL_STREAMS) * MAX(r.RATE_PER_STREAM)
+        - SUM(p.PREDICTED_STREAMS) * MAX(r.RATE_PER_STREAM)     AS REVENUE_VARIANCE
+FROM STREAMING_DB.ANALYTICS.FCT_DAILY_STREAMS a
+JOIN STREAMING_DB.ANALYTICS.FCT_FORECAST p
+  ON a.CHART_DATE = p.FORECAST_DATE AND a.REGION = p.REGION
+JOIN STREAMING_DB.ANALYTICS.DIM_RATES r
+  ON a.REGION = r.REGION
+WHERE p.IS_HOLDOUT = TRUE
+GROUP BY DATE_TRUNC('week', p.FORECAST_DATE), p.REGION, p.MODEL_NAME;
